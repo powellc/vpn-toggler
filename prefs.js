@@ -1,5 +1,3 @@
-'use strict';
-
 /*
  * Copyright (c) 2021 Xavier Berger
  *
@@ -25,62 +23,55 @@
  * IN THE SOFTWARE.
  */
 
+import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk';
 
-const { Gio, Gtk } = imports.gi;
-const version = Gtk.get_major_version();
+import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-const ExtensionUtils = imports.misc.extensionUtils;
-const Me = ExtensionUtils.getCurrentExtension();
-const Gettext = imports.gettext;
-const Domain = Gettext.domain(Me.metadata.uuid);
-const _ = Domain.gettext;
+export default class VPNTogglerPreferences extends ExtensionPreferences {
+  fillPreferencesWindow(window) {
+    // Use the same GSettings schema as in `extension.js`
+    const settings = this.getSettings();
 
-function init() {
-  ExtensionUtils.initTranslations(Me.metadata.uuid);
-}
+    const builder = Gtk.Builder.new();
+    builder.add_from_file(this.path + '/prefs.ui');
+    builder.set_translation_domain(this.metadata.uuid);
+    const page = builder.get_object('vpn-toggler-pref-page');
+    window.add(page);
 
-function fillPreferencesWindow(window) {
-  // Use the same GSettings schema as in `extension.js`
-  const settings = ExtensionUtils.getSettings();
+    builder.get_object('explain-label').set_label(`
+      <small>
+        <b>${_('VPN command have to implement the following parameters')}</b>
+         - <b>start</b>: ${_('to start VPN - If required, this command could display GUI')}
+         - <b>stop</b>: ${_('to stop VPN')}.
+         - <b>ip</b>: ${_('to get IP address - If not IP is available, this function should return nothing')}
+        <i>Note: parameter <b>ip</b> ${_('is used to determine if VPN is started or not.')}</i>
+      </small>
+    `);
 
-  const builder = Gtk.Builder.new();
-  builder.add_from_file(Me.path + '/prefs.ui');
-  builder.set_translation_domain(Me.metadata.uuid);
-  const page = builder.get_object('vpn-toggler-pref-page');
-  window.add(page);
+    const vpnScriptSelectorButton = builder.get_object('file-chooser-button');
+    const vpnScriptSelector = builder.get_object('file-chooser');
 
-  builder.get_object('explain-label').set_label(`
-    <small>
-      <b>${_('VPN command have to implement the following parameters')}</b>
-       - <b>start</b>: ${_('to start VPN - If required, this command could display GUI')}
-       - <b>stop</b>: ${_('to stop VPN')}.
-       - <b>ip</b>: ${_('to get IP address - If not IP is available, this function should return nothing')}
-      <i>Note: parameter <b>ip</b> ${_('is used to determine if VPN is started or not.')}</i>
-    </small>
-  `);
+    vpnScriptSelectorButton.set_label(settings.get_string('vpn'))
+    vpnScriptSelectorButton.connect('clicked', () => {
+      vpnScriptSelector.show();
+    });
 
-  const vpnScriptSelectorButton = builder.get_object('file-chooser-button');
-  const vpnScriptSelector = builder.get_object('file-chooser');
+    vpnScriptSelector.connect('response', (native, response) => {
+      if (response !== Gtk.ResponseType.ACCEPT) {
+        return;
+      }
+      const fileURI = native.get_file().get_path();
+      vpnScriptSelectorButton.set_label(fileURI);
+      settings.set_string('vpn', fileURI);
+    });
 
-  vpnScriptSelectorButton.set_label(settings.get_string('vpn'))
-  vpnScriptSelectorButton.connect('clicked', () => {
-    vpnScriptSelector.show();
-  });
-
-  vpnScriptSelector.connect('response', (native, response) => {
-    if (response !== Gtk.ResponseType.ACCEPT) {
-      return;
-    }
-    const fileURI = native.get_file().get_path();
-    vpnScriptSelectorButton.set_label(fileURI);
-    settings.set_string('vpn', fileURI);
-  });
-
-  const checkTimeSelector = builder.get_object('check-time');
-  checkTimeSelector.adjustment = new Gtk.Adjustment({
-    lower: 0,
-    upper: 10000,
-    step_increment: 1
-  });
-  settings.bind('checktime', checkTimeSelector.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
+    const checkTimeSelector = builder.get_object('check-time');
+    checkTimeSelector.adjustment = new Gtk.Adjustment({
+      lower: 0,
+      upper: 10000,
+      step_increment: 1
+    });
+    settings.bind('checktime', checkTimeSelector.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
+  }
 }

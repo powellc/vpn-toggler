@@ -24,35 +24,31 @@
  */
 
 
-/* exported init */
+import GObject from 'gi://GObject';
+import St from 'gi://St';
+import Gio from 'gi://Gio';
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 
-const { GObject, St, Gio, Clutter, GLib } = imports.gi;
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-const ExtensionUtils = imports.misc.extensionUtils;
-const Me = ExtensionUtils.getCurrentExtension();
-
-const Main = imports.ui.main;
-const PanelMenu = imports.ui.panelMenu;
-const PopupMenu = imports.ui.popupMenu;
-
-const ByteArray = imports.byteArray;
-const Gettext = imports.gettext;
-
-const Domain = Gettext.domain(Me.metadata.uuid);
-const _ = Domain.gettext;
+import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const STATUS = { error: -1, unknown: 0, connected: 1, disconnected: 2 };
 
 const Indicator = GObject.registerClass(class Indicator extends PanelMenu.Button {
-    _init() {
+    _init(extension) {
         super._init(0.5);
-        this._settings = ExtensionUtils.getSettings();
+        this._extension = extension;
+        this._settings = extension.getSettings();
         this._ip = '';
 
         /* Icon indicator */
-        this.vpnErrorIcon = Gio.icon_new_for_string(Me.path + '/images/security-low-symbolic.svg');
-        this.vpnOffIcon = Gio.icon_new_for_string(Me.path + '/images/security-medium-symbolic.svg');
-        this.vpnOnIcon = Gio.icon_new_for_string(Me.path + '/images/security-high-symbolic.svg');
+        this.vpnErrorIcon = Gio.icon_new_for_string(extension.path + '/images/security-low-symbolic.svg');
+        this.vpnOffIcon = Gio.icon_new_for_string(extension.path + '/images/security-medium-symbolic.svg');
+        this.vpnOnIcon = Gio.icon_new_for_string(extension.path + '/images/security-high-symbolic.svg');
 
         const box = new St.BoxLayout();
         this.label = new St.Label({
@@ -65,8 +61,8 @@ const Indicator = GObject.registerClass(class Indicator extends PanelMenu.Button
             gicon: this.vpnErrorIcon,
             style_class: 'system-status-icon',
         });
-        box.add(this.icon);
-        box.add(this.label);
+        box.add_child(this.icon);
+        box.add_child(this.label);
 
         this.add_child(box);
 
@@ -87,7 +83,7 @@ const Indicator = GObject.registerClass(class Indicator extends PanelMenu.Button
 
         this.settingsMenuItem = new PopupMenu.PopupMenuItem(_('Settings'));
         this.settingsMenuItem.connect('activate', () => {
-            ExtensionUtils.openPrefs();
+            extension.openPreferences();
             this._prevStatus = STATUS.unknown;
             this._update();
         });
@@ -140,7 +136,8 @@ const Indicator = GObject.registerClass(class Indicator extends PanelMenu.Button
         const { status, out } = this._getVPNStatus();
         if (this._status !== status) {
             if (status === STATUS.connected) {
-                this._ip = ByteArray.toString(out);
+                // Convert byte array to string
+                this._ip = new TextDecoder().decode(out).trim();
                 this.icon.set_gicon(this.vpnOnIcon);
                 this.vpnSwitch.setSensitive(true);
                 this.vpnSwitch.label.set_text(_('Disable VPN'));
@@ -186,17 +183,12 @@ const Indicator = GObject.registerClass(class Indicator extends PanelMenu.Button
     }
 });
 
-class Extension {
-    constructor(uuid) {
-        this._uuid = uuid;
-        ExtensionUtils.initTranslations(uuid);
-    }
-
+export default class VPNTogglerExtension extends Extension {
     enable() {
-        log(`enabling ${Me.metadata.name}`);
+        log(`enabling ${this.metadata.name}`);
 
-        this._indicator = new Indicator();
-        Main.panel.addToStatusArea(this._uuid, this._indicator);
+        this._indicator = new Indicator(this);
+        Main.panel.addToStatusArea(this.uuid, this._indicator);
     }
 
     disable() {
@@ -204,8 +196,4 @@ class Extension {
         this._indicator.destroy();
         this._indicator = null;
     }
-}
-
-function init(meta) {
-    return new Extension(meta.uuid);
 }
